@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0d">
+<meta name="robots" content="noindex">
+<title>Grabador</title>
+<style>
+/* VOICE: a calm studio tool for one student, one take at a time
+   IDEA: a director's clapperboard: pick the take, learn it, shoot it, keep or redo
+   PICTURE: the live camera filling the screen with the take's text over it; playback for review
+   COLOUR and TYPE: studio black, white text, red record, green keep; system type, heavy text
+   LAYOUT: camera full-bleed, text panel on top near the lens, controls docked at the bottom */
+:root{--bg:#0b0b0d;--ink:#f5f5f2;--dim:#a0a0a8;--red:#ff3b3b;--ok:#2fd27a;--bar:#17171b;--line:#2c2c33}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+video.full{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+#cam{transform:scaleX(-1)}
+#pv{display:none;object-fit:contain}
+.top{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 14px 16px;background:linear-gradient(rgba(0,0,0,.85),rgba(0,0,0,.7) 80%,transparent);max-height:62vh;overflow:auto}
+.hd{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--dim);flex-wrap:wrap}
+.tot.good{color:var(--ok)}.tot.bad{color:#ffcf66}
+.prog{display:flex;gap:2px;margin:8px 0 10px;height:5px}
+.prog i{flex:1;background:#3a3a42;border-radius:2px}.prog i.done{background:var(--ok)}.prog i.cur{background:var(--red)}
+.para{color:var(--red);font-weight:800;font-size:14px;margin:0 0 4px}
+.txt{font-weight:650;line-height:1.3;margin:0;text-shadow:0 1px 3px #000}
+.cue{font-size:20px;color:#ddd;margin:0}
+.sz{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:14px;color:var(--dim)}
+.sz button{min-height:40px;padding:0 12px;font-size:15px;border-radius:10px}
+.sz button.on{background:var(--ink);color:#000}
+.bot{position:fixed;left:0;right:0;bottom:0;padding:14px 14px calc(env(safe-area-inset-bottom) + 14px);background:linear-gradient(transparent,rgba(0,0,0,.85) 30%);display:flex;flex-direction:column;align-items:center;gap:10px}
+.ask{font-size:20px;font-weight:700;text-shadow:0 1px 3px #000;text-align:center}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%}
+button,.recbtn{font:700 17px system-ui,sans-serif;border:0;border-radius:14px;min-height:54px;padding:0 20px;cursor:pointer;color:#fff;background:rgba(255,255,255,.14);display:inline-flex;align-items:center;justify-content:center;gap:8px;position:relative}
+button.rec,.recbtn{background:var(--red);min-width:190px}
+.recbtn input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+button.ok{background:var(--ok);color:#06170d;min-width:150px}
+button:disabled{opacity:.35}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--red);animation:bl 1s infinite}
+@keyframes bl{50%{opacity:.2}}
+#count{position:fixed;inset:0;display:none;place-items:center;font-size:40vmin;font-weight:900;text-shadow:0 4px 24px #000;pointer-events:none}
+.ov{position:fixed;inset:0;background:var(--bg);overflow:auto;padding:calc(env(safe-area-inset-top) + 22px) 18px 40px;display:none}
+.ov h1{font-size:26px;margin:0 0 8px}.ov p{color:#d0d0d6;line-height:1.5}
+.list{display:grid;gap:8px;margin:14px 0}
+.it{display:flex;gap:10px;align-items:center;background:var(--bar);border:1px solid var(--line);border-radius:12px;padding:10px 12px;flex-wrap:wrap}
+.it span{flex:1 1 180px;font-size:15px}.it b{color:var(--ok)}.it em{color:var(--dim);font-style:normal}
+.it button{min-height:44px;font-size:15px;padding:0 14px}
+.warn{color:#ffcf66}.err{color:#ffb4b4}
+@media(prefers-reduced-motion:reduce){.dot{animation:none}}
+</style>
+</head>
+<body>
+<video id="cam" class="full" playsinline autoplay muted></video>
+<video id="pv" class="full" playsinline controls></video>
+<div id="count"></div>
+<div class="top" id="top"></div>
+<div class="bot" id="bot"></div>
+
+<div class="ov" id="start" style="display:block">
+<h1>Grabador del vídeo <span style="font-size:14px;color:#2fd27a">v5 · texto entero</span></h1>
+<p>Eliges cuánto texto quieres grabar de cada vez (una frase, dos, un párrafo…), te lo aprendes, le das a <b>Grabar</b> y lo dices mirando a la cámara. Lo ves y decides: <b>guardar</b> o <b>repetir</b>. Al final descargas todos los trozos y me los mandas.</p>
+<p>Móvil a la altura de los ojos, luz de cara y en silencio.</p>
+<p class="err" id="camerr"></p>
+<div class="row"><button class="rec" id="go">Activar cámara y empezar</button></div>
+</div>
+<div class="ov" id="end"></div>
+
+<script>
+{
+const P=[
+["Saludo y presentación","Hola! Em dic Álvaro, tenc catorze anys i faig tercer d'ESO. Avui parlaré del llibre Ara que estem junts, de Roc Casagran."],
+["De qué va","És la història de dos germans bessons, el Tòfol i el Tian, que se separen per culpa de la Guerra Civil. Quan l'exèrcit de Franco arriba a Catalunya, el Tòfol i la seva mare han de fugir a França. Però el Tian està tan malalt dels pulmons que s'ha de quedar amb els avis a l'Empordà."],
+["Protagonistas","El narrador és el Tòfol, que diu que ell és \"l'animal\" de la família, perquè és fort i li agrada més el carrer que l'escola. En canvi, el Tian és \"l'artista\", que llegeix i escriu poemes. També hi ha la Carbonet, la noia de qui està enamorat el Tòfol."],
+["Dónde y cuándo","Comença a Sabadell el 1936, quan esclata la guerra. Però la major part passa el 1939 al camp de refugiats de la platja d'Argelers."],
+["Género","Jo diria que és una novel·la històrica, però també té molt de drama i d'amor. A més, està escrita com una carta llarga del Tòfol al seu germà, i això la fa molt personal."],
+["Por qué me ha gustado","El que m'ha agradat més d'Ara que estem junts és que tot ho veus des dels ulls d'un nen. Per exemple, al camp viuen en una barraca de canyes i mantes i li diuen \"la Mansió\", i a la sorra, \"el nostre llit d'hotel\". És humor negre, però és la seva manera d'aguantar."],
+["Sensaciones","Pel que fa a les sensacions, he tengut de tot. M'ha fet ràbia, per exemple quan castiguen el Sebastià colgant-lo a la sorra, i també m'ha posat trist. Però al final et deixa una sensació d'esperança."],
+["Parte favorita y la que menos","La part que m'ha agradat més és quan descobrim per què la Salut se'n va amb un guarda del camp. Tothom pensava que era una traidora, i resulta que ho feia perquè la mare del Tòfol pogués tenir el nadó fora del camp. En canvi, el principi m'ha costat més, perquè va una mica lent."],
+["Qué he aprendido","He après que hi va haver camps de refugiats a les platges de França on la gent passava fred i gana. I també que és important recordar-ho perquè no es torni a repetir."],
+["Recomendación","Per tant, sí que el recomanaria, sobretot a gent de la meva edat, perquè aprens història d'una manera que t'arriba molt més que un llibre de text. No explicaré el final, però val molt la pena."],
+["Despedida","I res més. Moltes gràcies per escoltar-me. Adéu!"]
+];
+const S=[];P.forEach((p,pi)=>p[1].split(/(?<=[.!?])\s+/).forEach(t=>t&&S.push({p:pi,t})));
+const $=id=>document.getElementById(id),esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=s=>{s=Math.round(s||0);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+const cam=$("cam"),pv=$("pv"),top=$("top"),bot=$("bot");
+let stream=null,rec=null,chunks=[],mime="",ext="mp4",mode="prep",t0=0,tick=null,take=null,live=true;
+let size=2,fs=26,s=0,e=0;try{const k=JSON.parse(localStorage.getItem("grab")||"{}");if(k.size!=null)size=k.size;if(k.fs)fs=k.fs}catch(x){}
+const saveP=()=>{try{localStorage.setItem("grab",JSON.stringify({size,fs}))}catch(x){}};
+let clips=[];
+const total=()=>clips.reduce((a,c)=>a+c.dur,0);
+const covered=i=>clips.some(c=>i>=c.s&&i<=c.e);
+function endFor(st){if(size==0){let k=st;while(k+1<S.length&&S[k+1].p==S[st].p)k++;return k}return Math.min(S.length-1,st+size-1)}
+function firstFree(){for(let k=0;k<S.length;k++)if(!covered(k))return k;return -1}
+function setChunk(st){s=Math.max(0,Math.min(S.length-1,st));e=endFor(s)}
+function hdr(){const T=total();return `<div class="hd"><span>Frases ${s+1}–${e+1} de ${S.length}</span><span class="tot ${T>=120&&T<=180?"good":T>180?"bad":""}">Guardado: ${fmt(T)} · objetivo 2:00–3:00</span></div><div class="prog">${S.map((_,k)=>`<i class="${k>=s&&k<=e&&mode!="end"?"cur":covered(k)?"done":""}"></i>`).join("")}</div>`}
+function chunkText(){return S.slice(s,e+1).map(x=>x.t).join(" ")}
+function ui(){cam.style.display=mode=="review"?"none":"block";pv.style.display=mode=="review"?"block":"none";
+const pn=P[S[s].p][0];
+if(mode=="prep"){top.innerHTML=hdr()+`<p class="para">${esc(pn)}</p><p class="txt" style="font-size:${fs}px">${esc(chunkText())}</p>
+<div class="sz">Frases: ${[[1,"1"],[2,"2"],[3,"3"],[4,"4"],[5,"5"],[6,"6"],[0,"Párrafo"]].map(z=>`<button data-size="${z[0]}" class="${size==z[0]?"on":""}">${z[1]}</button>`).join("")}<button data-ext="-1" ${e<=s?"disabled":""} aria-label="Una frase menos">− frase</button><button data-ext="1" ${e>=S.length-1?"disabled":""} aria-label="Una frase más">+ frase</button><button data-fs="-3">A−</button><button data-fs="3">A+</button></div>`;
+bot.innerHTML=`<div class="ask">Apréndetelo y cuando estés listo…</div><div class="row">${live?`<button class="rec" id="recb">● Grabar</button>`:`<label class="recbtn">● Grabar<input type="file" accept="video/*" capture="user" id="cap"></label>`}</div><div class="row"><button id="back" ${s==0?"disabled":""}>← Atrás</button><button id="skip">Saltar →</button><button id="fin">Terminar</button></div>`}
+if(mode=="rec"){top.innerHTML=hdr()+`<p class="txt" style="font-size:${fs}px">${esc(chunkText())}</p>`;bot.innerHTML=`<div class="ask"><span class="dot"></span> <span id="clock">0:00</span></div><div class="row"><button class="rec" id="stopb">■ Parar</button></div>`}
+if(mode=="review"){top.innerHTML=hdr()+`<p class="cue">${esc(chunkText())}</p>`;bot.innerHTML=`<div class="ask">¿Ha salido bien? <span style="color:var(--dim);font-weight:400">(${fmt(take.dur)})</span></div><div class="row">${live?`<button id="again">↺ No, repetir</button>`:`<label class="recbtn" style="background:rgba(255,255,255,.14);min-width:0">↺ No, repetir<input type="file" accept="video/*" capture="user" id="cap"></label>`}<button class="ok" id="keep">✓ Sí, guardar</button></div>`}}
+function pickMime(){for(const m of["video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"]){try{if(MediaRecorder.isTypeSupported(m))return m}catch(x){}}return ""}
+async function startCam(){try{if(!navigator.mediaDevices||!window.MediaRecorder)throw{name:"NoSupport"};stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:1920},height:{ideal:1080}},audio:{echoCancellation:true,noiseSuppression:true}});cam.srcObject=stream;mime=pickMime();ext=mime.includes("webm")?"webm":"mp4";live=true}
+catch(err){live=false;cam.style.background="#111";if(err&&err.name=="NotAllowedError"){$("camerr").textContent="Has denegado la cámara. Dale permiso de cámara y micrófono a esta página en los ajustes del navegador y recarga.";return}}
+$("start").style.display="none";const f=firstFree();setChunk(f<0?0:f);mode="prep";ui()}
+function count(cb){let n=3;const c=$("count");c.style.display="grid";c.textContent=n;const t=setInterval(()=>{n--;if(n<=0){clearInterval(t);c.style.display="none";cb()}else c.textContent=n},800)}
+function startRec(){chunks=[];try{rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:4000000}:undefined)}catch(x){rec=new MediaRecorder(stream)}
+if(!mime){mime=rec.mimeType||"video/webm";ext=mime.includes("webm")?"webm":"mp4"}
+rec.ondataavailable=ev=>{if(ev.data&&ev.data.size)chunks.push(ev.data)};
+rec.onstop=()=>{const dur=(Date.now()-t0)/1000,blob=new Blob(chunks,{type:mime.split(";")[0]});setTake(blob,dur,ext)};
+rec.start(1000);t0=Date.now();mode="rec";ui();clearInterval(tick);tick=setInterval(()=>{const c=$("clock");if(c)c.textContent=fmt((Date.now()-t0)/1000)},250)}
+function setTake(blob,dur,x){if(take)URL.revokeObjectURL(take.url);take={blob,url:URL.createObjectURL(blob),dur,ext:x};pv.src=take.url;mode="review";ui();pv.play().catch(()=>{});
+pv.onloadedmetadata=()=>{if(isFinite(pv.duration)&&pv.duration>0){take.dur=pv.duration;if(mode=="review")ui()}}}
+function keep(){clips=clips.filter(c=>{const ov=c.e>=s&&c.s<=e;if(ov)URL.revokeObjectURL(c.url);return !ov});clips.push({s,e,...take});take=null;clips.sort((a,b)=>a.s-b.s);pv.pause();
+const f=firstFree();if(f<0){showEnd();return}setChunk(e+1<S.length&&!covered(e+1)?e+1:f);mode="prep";ui()}
+function name(c,i){return String(i+1).padStart(2,"0")+"_frases_"+(c.s+1)+"-"+(c.e+1)+"."+c.ext}
+function dl(i){const c=clips[i];const a=document.createElement("a");a.href=c.url;a.download=name(c,i);document.body.appendChild(a);a.click();a.remove()}
+function showEnd(){mode="end";const T=total(),miss=S.filter((_,k)=>!covered(k)).length,o=$("end");
+o.innerHTML=`<h1>Tus trozos</h1><p class="${T<120||T>180?"warn":""}">Duración total: ${fmt(T)}. ${T<120?"Un poco corto: tiene que durar entre 2 y 3 minutos.":T>180?"Un poco largo, pero puedo quitar silencios.":"Perfecto."}${miss?` Te faltan ${miss} frases por grabar.`:""}</p>
+<p>Descárgalos y mándamelos en el chat de Claude. Yo los uno, quito silencios e igualo el volumen.</p>
+<div class="row"><button class="ok" id="all" ${clips.length?"":"disabled"}>Descargar todos</button><button id="more">${miss?"Seguir grabando":"Volver"}</button></div>
+<div class="list">${clips.map((c,i)=>`<div class="it"><span>${i+1}. ${esc(S.slice(c.s,c.e+1).map(x=>x.t).join(" ").slice(0,90))}…<br><b>${fmt(c.dur)}</b> <em>frases ${c.s+1}–${c.e+1}</em></span>${live?`<button data-dl="${i}">Descargar</button>`:""}<button data-re="${i}">Repetir</button></div>`).join("")}</div>
+${live?"":`<p class="warn">Desde aquí no se pueden descargar. Abre esta página en el navegador del móvil.</p>`}
+<p style="color:var(--dim);font-size:14px">No cierres ni recargues la página hasta descargarlos.</p>`;o.style.display="block"}
+$("go").onclick=startCam;
+document.addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b)return;const d=b.dataset;
+if(d.size!=null){size=+d.size;saveP();setChunk(s);ui()}
+else if(d.ext!=null){e=Math.max(s,Math.min(S.length-1,e+(+d.ext)));ui()}
+else if(d.fs!=null){fs=Math.max(16,Math.min(60,fs+(+d.fs)));saveP();ui()}
+else if(b.id=="recb")count(startRec);
+else if(b.id=="stopb"){clearInterval(tick);if(rec&&rec.state!="inactive")rec.stop()}
+else if(b.id=="keep")keep();
+else if(b.id=="again"){pv.pause();if(take){URL.revokeObjectURL(take.url);take=null}mode="prep";ui()}
+else if(b.id=="back"){const prev=[...clips].reverse().find(c=>c.s<s);setChunk(prev?prev.s:Math.max(0,s-1));if(prev)e=prev.e;ui()}
+else if(b.id=="skip"){setChunk(e+1<S.length?e+1:s);ui()}
+else if(b.id=="fin")showEnd();
+else if(b.id=="all"){(async()=>{for(let i=0;i<clips.length;i++){dl(i);await new Promise(r=>setTimeout(r,800))}})()}
+else if(b.id=="more"){$("end").style.display="none";const f=firstFree();setChunk(f<0?0:f);mode="prep";ui()}
+else if(d.dl!=null)dl(+d.dl);
+else if(d.re!=null){const c=clips[+d.re];$("end").style.display="none";s=c.s;e=c.e;mode="prep";ui()}});
+document.addEventListener("change",ev=>{if(ev.target.id=="cap"){const f=ev.target.files&&ev.target.files[0];if(f)setTake(f,0,/webm/i.test(f.type+f.name)?"webm":"mp4")}});
+window.addEventListener("beforeunload",ev=>{if(clips.length){ev.preventDefault();ev.returnValue=""}});
+}
+</script>
+</body>
+</html>
