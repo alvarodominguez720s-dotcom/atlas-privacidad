@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__vidIQ__vidiq_social_post_publish"
+    ]
+  }
+}
