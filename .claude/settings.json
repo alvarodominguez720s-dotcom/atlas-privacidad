@@ -1,7 +1,8 @@
 {
   "permissions": {
     "allow": [
-      "mcp__vidIQ__vidiq_social_post_publish"
+      "mcp__vidIQ__vidiq_social_post_publish",
+      "mcp__dd771979-a6fe-4535-862d-0f3140519bd8__vidiq_social_post_publish"
     ]
   }
 }
